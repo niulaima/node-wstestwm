@@ -19,7 +19,7 @@ const AUTO_ACCESS = process.env.AUTO_ACCESS || false;      // 是否开启自动
 const WSPATH = process.env.WSPATH || UUID.slice(0, 8);     // 节点路径，默认获取uuid前8位
 const SUB_PATH = process.env.SUB_PATH || 'lol';            // 获取节点的订阅路径
 const NAME = process.env.NAME || '';                       // 节点名称
-const PORT = process.env.PORT || 3000;                     // http和ws服务端口
+let PORT = process.env.PORT || 3000;                       // http和ws服务端口
 
 let uuid = UUID.replace(/-/g, ""), CurrentDomain = DOMAIN, Tls = 'tls', CurrentPort = 443, ISP = '';
 const DNS_SERVERS = ['8.8.4.4', '1.1.1.1'];
@@ -488,11 +488,25 @@ const delFiles = () => {
   ['npm', 'config.yaml'].forEach(file => fs.unlink(file, () => { }));
 };
 
-httpServer.listen(PORT, () => {
-  runnz();
-  setTimeout(() => {
-    delFiles();
-  }, 180000);
-  addAccessTask();
-  console.log(`Server is running on port ${PORT}`);
-});
+async function startServer() {
+  // On Prisma Compute the reserved port comes from the service declaration;
+  // locally the process.env.PORT fallback above still applies.
+  try {
+    const { default: service } = await import('./service.mjs');
+    if (service && typeof service.port === 'function') {
+      PORT = service.port();
+    }
+  } catch {
+    // Not running under Prisma Compute; keep the process.env.PORT fallback.
+  }
+  httpServer.listen(PORT, () => {
+    runnz();
+    setTimeout(() => {
+      delFiles();
+    }, 180000);
+    addAccessTask();
+    console.log(`Server is running on port ${PORT}`);
+  });
+}
+
+startServer();
